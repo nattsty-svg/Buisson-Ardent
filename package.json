@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "concurrently \"node server.js\" \"cd client && npm run dev\"",
-    "build": "cd client && npm install --include=dev && npm run build",
+    "build": "cd client && npm install --include=dev && npx vite build",
     "install-all": "npm install && cd client && npm install",
     "setup": "npm run install-all && node seed.js"
   },
