@@ -1,64 +1,64 @@
-const { DatabaseSync } = require('node:sqlite');
+// Script d'initialisation : crée le compte admin
+// Usage: DATABASE_URL="postgresql://..." node seed.js
+require('dotenv').config({ path: '.env.local' });
+const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
-const path = require('path');
 
-const db = new DatabaseSync(path.join(__dirname, 'prayer_group.db'));
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
-    role TEXT DEFAULT 'member', phone TEXT, active INTEGER DEFAULT 1,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS meetings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    date TEXT NOT NULL, title TEXT DEFAULT 'Rencontre de prière',
-    location TEXT, notes TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS quetes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    meeting_id INTEGER, amount REAL NOT NULL DEFAULT 0,
-    validated INTEGER DEFAULT 0, validated_by INTEGER, validated_at DATETIME,
-    notes TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE TABLE IF NOT EXISTS participations (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER, month TEXT NOT NULL, amount REAL DEFAULT 10,
-    paid INTEGER DEFAULT 0, payment_date DATETIME, validated INTEGER DEFAULT 0,
-    validated_by INTEGER, validated_at DATETIME, notes TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(user_id, month)
-  );
-`);
-
-// Create admin account
-const adminExists = db.prepare('SELECT id FROM users WHERE email=?').get('admin@groupe-priere.fr');
-if (!adminExists) {
-  db.prepare('INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)').run(
-    'Administrateur', 'admin@groupe-priere.fr', bcrypt.hashSync('Admin2024!', 10), 'admin'
-  );
-  console.log('✓ Compte admin créé: admin@groupe-priere.fr / Admin2024!');
-}
-
-// Sample members
-const sampleMembers = [
-  { name: 'Marie Dupont', email: 'marie@exemple.fr', phone: '06 12 34 56 78' },
-  { name: 'Jean Martin', email: 'jean@exemple.fr', phone: '06 23 45 67 89' },
-  { name: 'Sophie Bernard', email: 'sophie@exemple.fr', phone: '06 34 56 78 90' },
-];
-
-sampleMembers.forEach(m => {
-  const exists = db.prepare('SELECT id FROM users WHERE email=?').get(m.email);
-  if (!exists) {
-    db.prepare('INSERT INTO users (name, email, password, phone, role) VALUES (?, ?, ?, ?, ?)').run(
-      m.name, m.email, bcrypt.hashSync('123456', 10), m.phone, 'member'
-    );
-    console.log(`✓ Membre créé: ${m.email} / 123456`);
-  }
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });
 
-console.log('\n✅ Base de données initialisée avec succès!');
-console.log('📧 Connexion admin: admin@groupe-priere.fr');
-console.log('🔑 Mot de passe admin: Admin2024!');
-console.log('\nDémarrez l\'application avec: npm run dev');
+async function seed() {
+  // Créer les tables
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
+      password TEXT NOT NULL, role TEXT DEFAULT 'member', phone TEXT,
+      active INTEGER DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS meetings (
+      id SERIAL PRIMARY KEY, date TEXT NOT NULL, title TEXT DEFAULT 'Rencontre de prière',
+      location TEXT, notes TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS quetes (
+      id SERIAL PRIMARY KEY, meeting_id INTEGER REFERENCES meetings(id) ON DELETE CASCADE,
+      amount NUMERIC NOT NULL DEFAULT 0, validated INTEGER DEFAULT 0,
+      validated_by INTEGER REFERENCES users(id), validated_at TIMESTAMP,
+      notes TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS participations (
+      id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      month TEXT NOT NULL, amount NUMERIC DEFAULT 10, paid INTEGER DEFAULT 0,
+      payment_date TIMESTAMP, validated INTEGER DEFAULT 0,
+      validated_by INTEGER REFERENCES users(id), validated_at TIMESTAMP,
+      notes TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, month)
+    )
+  `);
+
+  // Compte admin
+  const existing = await pool.query('SELECT id FROM users WHERE email=$1', ['admin@buissonardent.fr']);
+  if (existing.rows.length === 0) {
+    await pool.query(
+      'INSERT INTO users (name, email, password, role) VALUES ($1,$2,$3,$4)',
+      ['Administrateur', 'admin@buissonardent.fr', bcrypt.hashSync('Admin2024!', 10), 'admin']
+    );
+    console.log('✓ Compte admin créé');
+    console.log('  Email    : admin@buissonardent.fr');
+    console.log('  Mot de passe : Admin2024!');
+  } else {
+    console.log('ℹ Compte admin déjà existant');
+  }
+
+  console.log('\n✅ Base de données initialisée !');
+  await pool.end();
+}
+
+seed().catch(e => { console.error('Erreur:', e.message); process.exit(1); });
