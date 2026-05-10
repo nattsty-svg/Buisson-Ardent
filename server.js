@@ -1,3 +1,7 @@
+// Force IPv4 pour la connexion à la base de données (Render/Supabase)
+const dns = require('dns');
+dns.setDefaultResultOrder('ipv4first');
+
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
