@@ -2,20 +2,6 @@
 const dns = require('dns');
 dns.setDefaultResultOrder('ipv4first');
 
-// Patch dns.lookup pour forcer IPv4 sur toutes les connexions (pg inclus)
-const _originalLookup = dns.lookup.bind(dns);
-dns.lookup = function (hostname, options, callback) {
-  if (typeof options === 'function') {
-    callback = options;
-    options = { family: 4 };
-  } else if (typeof options === 'object' && options !== null) {
-    options = Object.assign({}, options, { family: 4 });
-  } else {
-    options = { family: 4 };
-  }
-  _originalLookup(hostname, options, callback);
-};
-
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
@@ -28,9 +14,11 @@ const PORT = process.env.PORT || 3001;
 const JWT_SECRET = process.env.JWT_SECRET || 'buisson_ardent_secret_2024';
 
 // PostgreSQL connection (Supabase ou local)
+// Note: family:4 force IPv4 au niveau socket pour éviter ENETUNREACH sur Render
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+  ...(process.env.NODE_ENV === 'production' ? { family: 4 } : {}),
 });
 
 // Helper: raccourcis pour les requêtes
