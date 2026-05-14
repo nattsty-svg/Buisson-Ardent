@@ -2,6 +2,20 @@
 const dns = require('dns');
 dns.setDefaultResultOrder('ipv4first');
 
+// Patch dns.lookup pour forcer IPv4 sur toutes les connexions (pg inclus)
+const _originalLookup = dns.lookup.bind(dns);
+dns.lookup = function (hostname, options, callback) {
+  if (typeof options === 'function') {
+    callback = options;
+    options = { family: 4 };
+  } else if (typeof options === 'object' && options !== null) {
+    options = Object.assign({}, options, { family: 4 });
+  } else {
+    options = { family: 4 };
+  }
+  _originalLookup(hostname, options, callback);
+};
+
 const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
